@@ -1,0 +1,195 @@
+﻿<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>معمل تحليل PDF – الدرديري</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+
+<style>
+body {
+    font-family: "Cairo", sans-serif;
+    background: #000;
+    color: gold;
+    margin: 0;
+    padding: 0;
+}
+header {
+    background: #111;
+    padding: 15px;
+    text-align: center;
+    font-size: 26px;
+    border-bottom: 2px solid gold;
+}
+#container {
+    display: flex;
+    height: 90vh;
+}
+#pagesList {
+    width: 250px;
+    background: #111;
+    padding: 10px;
+    overflow-y: auto;
+    border-left: 2px solid gold;
+}
+.pageItem {
+    padding: 10px;
+    margin: 5px 0;
+    background: #222;
+    cursor: pointer;
+    border: 1px solid gold;
+}
+.pageItem:hover {
+    background: #333;
+}
+#viewer {
+    flex: 1;
+    padding: 20px;
+    overflow-y: auto;
+}
+.controls {
+    margin-bottom: 10px;
+}
+button {
+    background: gold;
+    border: none;
+    padding: 10px 15px;
+    font-size: 16px;
+    cursor: pointer;
+    border-radius: 8px;
+    margin: 5px;
+}
+button:hover {
+    background: #d4a300;
+}
+
+#textOutput {
+    background: #111;
+    padding: 15px;
+    border: 1px solid gold;
+    white-space: pre-wrap;
+    line-height: 2;
+    font-size: 20px;
+    direction: rtl;
+}
+.lang-ltr { direction: ltr; text-align: left; }
+.lang-rtl { direction: rtl; text-align: right; }
+
+audio { width: 100%; margin-top: 10px; }
+</style>
+</head>
+
+<body>
+
+<header>📘 معمل تحليل PDF – الدرديري</header>
+
+<div style="padding:10px;">
+    <input type="file" id="fileInput" accept="application/pdf">
+</div>
+
+<div id="container">
+
+    <!-- قائمة الصفحات على اليمين -->
+    <div id="pagesList"></div>
+
+    <!-- نافذة العرض الرئيسية -->
+    <div id="viewer">
+        <div class="controls">
+            <button onclick="setMode('full')">📄 عرض كامل</button>
+            <button onclick="setMode('paragraphs')">📚 فقرات</button>
+            <button onclick="setMode('lines')">📑 أسطر</button>
+
+            <!-- أزرار الصوت -->
+            <button onclick="speak()">🔊 تشغيل</button>
+            <button onclick="stopSpeak()">⛔ إيقاف</button>
+        </div>
+
+        <div id="textOutput">💬 قم باختيار صفحة لعرض النص...</div>
+        <audio id="player" controls></audio>
+    </div>
+</div>
+
+<script>
+let pdfDoc = null;
+let currentPage = 1;
+let mode = "full";
+let speech = window.speechSynthesis;
+
+function setMode(m) {
+    mode = m;
+    loadPage(currentPage);
+}
+
+document.getElementById("fileInput").addEventListener("change", function(e) {
+    let file = e.target.files[0];
+    if (!file) return;
+
+    let reader = new FileReader();
+    reader.onload = function() {
+        let typedArray = new Uint8Array(this.result);
+
+        pdfjsLib.getDocument(typedArray).promise.then(function(pdf) {
+            pdfDoc = pdf;
+            listPages();
+        });
+    };
+    reader.readAsArrayBuffer(file);
+});
+
+function listPages() {
+    let pagesList = document.getElementById("pagesList");
+    pagesList.innerHTML = "";
+    for (let i = 1; i <= pdfDoc.numPages; i++) {
+        let div = document.createElement("div");
+        div.className = "pageItem";
+        div.textContent = "صفحة " + i;
+        div.onclick = () => loadPage(i);
+        pagesList.appendChild(div);
+    }
+}
+
+function loadPage(num) {
+    currentPage = num;
+
+    pdfDoc.getPage(num).then(function(page) {
+        page.getTextContent().then(function(textContent) {
+            let text = textContent.items.map(i => i.str).join(" ");
+
+            let output = document.getElementById("textOutput");
+
+            // Arabic RTL detection
+            let isArabic = /[\u0600-\u06FF]/.test(text);
+            output.className = isArabic ? "lang-rtl" : "lang-ltr";
+
+            // Split modes
+            if (mode === "paragraphs") {
+                text = text.split(".").join(".\n\n");
+            } else if (mode === "lines") {
+                text = text.split(" ").join("\n");
+            }
+
+            output.textContent = text;
+        });
+    });
+}
+
+// ---------- الصوت ----------
+function speak() {
+    let text = document.getElementById("textOutput").textContent;
+    let msg = new SpeechSynthesisUtterance(text);
+
+    // Arabic detection
+    msg.lang = /[\u0600-\u06FF]/.test(text) ? "ar-SA" : "en-US";
+    msg.rate = 0.9;
+
+    speech.cancel();
+    speech.speak(msg);
+}
+
+function stopSpeak() {
+    speech.cancel();
+}
+</script>
+
+</body>
+</html>
